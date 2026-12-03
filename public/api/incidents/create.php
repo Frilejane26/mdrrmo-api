@@ -9,14 +9,28 @@ declare(strict_types=1);
  * Creates the required PostGIS geom value from longitude/latitude.
  */
 
-$allowedOrigin = 'https://mdrrmo-constituents-gjuy.hatchable.site';
+$allowedOrigins = [
+    'https://mdrrmo-constituents-gjuy.hatchable.site',
+];
+
+$requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$isLocalhost = preg_match(
+    '#^https?://(localhost|127\.0\.0\.1)(:\d+)?$#',
+    $requestOrigin
+) === 1;
 
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: ' . $allowedOrigin);
+header('Vary: Origin');
+
+if ($requestOrigin !== '' && (in_array($requestOrigin, $allowedOrigins, true) || $isLocalhost)) {
+    header('Access-Control-Allow-Origin: ' . $requestOrigin);
+} else {
+    header('Access-Control-Allow-Origin: ' . $allowedOrigins[0]);
+}
+
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 header('Access-Control-Max-Age: 86400');
-header('Vary: Origin');
 
 function respond(int $status, array $data): never
 {
