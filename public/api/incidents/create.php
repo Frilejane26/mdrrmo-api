@@ -10,7 +10,7 @@ declare(strict_types=1);
  */
 
 $allowedOrigins = [
-    'https://mdrrmo-constituents-gjuy.hatchable.site',
+    'https://https://mdrrmo-constituents-gjuy.hatchable.site',
 ];
 
 $requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
@@ -279,7 +279,8 @@ try {
     // Keep detailed errors in Render logs, not in the public response.
     error_log(
         'MDRRMO create incident API error: ' .
-        get_class($e) . ': ' . $e->getMessage()
+        get_class($e) . ': ' . $e->getMessage() .
+        ' in ' . $e->getFile() . ':' . $e->getLine()
     );
 
     respond(500, [
