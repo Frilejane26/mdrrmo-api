@@ -9,8 +9,26 @@ declare(strict_types=1);
  * Creates the required PostGIS geom value from longitude/latitude.
  */
 
+$allowedOrigins = [
+    'https://mdrrmo-emergency-uyf0.hatchable.site',
+    'https://mdrrmo-constituents-gjuy.hatchable.site',
+];
+
+$requestOrigin = $_SERVER['HTTP_ORIGIN'] ?? '';
+$isLocalhost = preg_match(
+    '#^https?://(localhost|127\.0\.0\.1)(:\d+)?$#',
+    $requestOrigin
+) === 1;
+
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: https://mdrrmo-constituents-gjuy.hatchable.site');
+header('Vary: Origin');
+
+if ($requestOrigin !== '' && (in_array($requestOrigin, $allowedOrigins, true) || $isLocalhost)) {
+    header('Access-Control-Allow-Origin: ' . $requestOrigin);
+} else {
+    header('Access-Control-Allow-Origin: ' . $allowedOrigins[0]);
+}
+
 header('Access-Control-Allow-Methods: POST, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 header('Access-Control-Max-Age: 86400');
@@ -40,7 +58,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
 
 try {
     // db_connection.php is in the repository's src directory.
-    require_once _DIR_ . '/../../../src/db_connection.php';
+    require_once __DIR__ . '/../../../src/db_connection.php';
 
     if (!function_exists('getDatabaseConnection')) {
         throw new RuntimeException(
@@ -157,9 +175,10 @@ try {
      * Optional photo (when submitted via multipart FormData):
      * Validate the uploaded file. This code does not store the photo.
      */
-    if (isset($_FILES['photo']) &&
-        $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
-
+    if (
+        isset($_FILES['photo']) &&
+        $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE
+    ) {
         if ($_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
             respond(422, [
                 'success' => false,
@@ -218,7 +237,7 @@ try {
             :longitude,
             :gps_accuracy,
             ST_SetSRID(
-                ST_MakePoint(:geom_longitude, :geom_latitude),
+                ST_MakePoint(:longitude, :latitude),
                 4326
             ),
             :description,
@@ -237,8 +256,6 @@ try {
         ':latitude' => $latitude,
         ':longitude' => $longitude,
         ':gps_accuracy' => $accuracy,
-        ':geom_longitude' => $longitude,
-        ':geom_latitude' => $latitude,
         ':description' => $description,
         ':persons_affected' => $personsAffected
     ]);
@@ -263,7 +280,8 @@ try {
     // Keep detailed errors in Render logs, not in the public response.
     error_log(
         'MDRRMO create incident API error: ' .
-        get_class($e) . ': ' . $e->getMessage()
+        get_class($e) . ': ' . $e->getMessage() .
+        ' in ' . $e->getFile() . ':' . $e->getLine()
     );
 
     respond(500, [
