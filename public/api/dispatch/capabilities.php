@@ -11,12 +11,6 @@ mdrrmoDispatchAuthorize('INCIDENT_READ_TOKEN');
 try {
     $pdo = mdrrmoDispatchDatabase();
     $required = ['response_units', 'dispatch_assignments', 'dispatch_status_history'];
-    $stmt = $pdo->prepare(
-        "SELECT table_name FROM information_schema.tables
-         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-           AND table_name = ANY(:table_names)"
-    );
-    // Use an explicit IN list because PostgreSQL PDO does not bind array values to ANY().
     $exists = $pdo->query(
         "SELECT table_name FROM information_schema.tables
          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
