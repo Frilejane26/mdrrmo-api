@@ -59,12 +59,12 @@ try {
         $stmt = $pdo->prepare(
             "UPDATE public.response_units
              SET unit_name = :name, responder_type = :type, vehicle_identifier = NULLIF(:vehicle, ''),
-                 is_active = :active, availability_status = CASE WHEN :active = FALSE THEN 'out_of_service' ELSE availability_status END,
+                 is_active = :active_flag, availability_status = CASE WHEN :inactive_flag = TRUE THEN 'out_of_service' ELSE availability_status END,
                  updated_at = CURRENT_TIMESTAMP
              WHERE responder_id = :id
              RETURNING responder_id, unit_name, responder_type, vehicle_identifier, availability_status, is_active, updated_at"
         );
-        $stmt->execute([':name' => $name, ':type' => $type, ':vehicle' => $vehicle, ':active' => $active, ':id' => $id]);
+        $stmt->execute([':name' => $name, ':type' => $type, ':vehicle' => $vehicle, ':active_flag' => $active, ':inactive_flag' => !$active, ':id' => $id]);
         $unit = $stmt->fetch(PDO::FETCH_ASSOC);
         $pdo->commit();
         mdrrmoDispatchJson(200, ['success' => true, 'unit' => $unit]);
