@@ -1,85 +1,50 @@
 <?php
 declare(strict_types=1);
-
-/**
- * Read-only MDRRMO dispatch schema capability probe.
- * GET /api/dispatch/capabilities.php
- *
- * Protected by INCIDENT_READ_TOKEN. Returns schema metadata only; never row data.
- */
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
-
-function dispatchProbeResponse(int $status, array $payload): never {
-    http_response_code($status);
-    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
-    exit;
-}
+require_once __DIR__ . '/../../../src/dispatch_helpers.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
-    dispatchProbeResponse(405, ['success' => false, 'error' => 'method_not_allowed']);
+    mdrrmoDispatchJson(405, ['success' => false, 'error' => 'method_not_allowed']);
 }
-
-$expectedToken = trim((string)(getenv('INCIDENT_READ_TOKEN') ?: ''));
-$authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION'] ?? ''));
-if ($authorization === '' && function_exists('getallheaders')) {
-    foreach ((array)getallheaders() as $name => $value) {
-        if (strcasecmp((string)$name, 'Authorization') === 0) {
-            $authorization = trim((string)$value);
-            break;
-        }
-    }
-}
-if ($expectedToken === '' || strlen($expectedToken) < 32) {
-    dispatchProbeResponse(503, ['success' => false, 'error' => 'read_auth_not_configured']);
-}
-if (!preg_match('/^Bearer\s+(.+)$/i', $authorization, $matches) ||
-    !hash_equals($expectedToken, trim($matches[1]))) {
-    dispatchProbeResponse(401, ['success' => false, 'error' => 'unauthorized']);
-}
+mdrrmoDispatchAuthorize('INCIDENT_READ_TOKEN');
 
 try {
-    require_once __DIR__ . '/../../../src/db_connection.php';
-    $pdo = getDatabaseConnection();
-
-    $tables = $pdo->query(
-        "SELECT table_name
-         FROM information_schema.tables
+    $pdo = mdrrmoDispatchDatabase();
+    $required = ['response_units', 'dispatch_assignments', 'dispatch_status_history'];
+    $stmt = $pdo->prepare(
+        "SELECT table_name FROM information_schema.tables
          WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
-         ORDER BY table_name"
+           AND table_name = ANY(:table_names)"
+    );
+    // Use an explicit IN list because PostgreSQL PDO does not bind array values to ANY().
+    $exists = $pdo->query(
+        "SELECT table_name FROM information_schema.tables
+         WHERE table_schema = 'public' AND table_type = 'BASE TABLE'
+           AND table_name IN ('response_units','dispatch_assignments','dispatch_status_history')"
     )->fetchAll(PDO::FETCH_COLUMN);
-
-    $columns = $pdo->query(
-        "SELECT table_name, column_name, data_type, is_nullable, column_default
-         FROM information_schema.columns
-         WHERE table_schema = 'public'
-         ORDER BY table_name, ordinal_position"
-    )->fetchAll(PDO::FETCH_ASSOC);
-
-    $indexes = $pdo->query(
-        "SELECT tablename AS table_name, indexname AS index_name, indexdef AS definition
-         FROM pg_indexes WHERE schemaname = 'public'
-         ORDER BY tablename, indexname"
-    )->fetchAll(PDO::FETCH_ASSOC);
-
-    $constraints = $pdo->query(
-        "SELECT tc.table_name, tc.constraint_name, tc.constraint_type
-         FROM information_schema.table_constraints tc
-         WHERE tc.table_schema = 'public'
-         ORDER BY tc.table_name, tc.constraint_name"
-    )->fetchAll(PDO::FETCH_ASSOC);
-
-    dispatchProbeResponse(200, [
+    $ready = count(array_intersect($required, $exists)) === count($required);
+    if (!$ready) {
+        mdrrmoDispatchJson(503, [
+            'success' => false,
+            'dispatch_available' => false,
+            'error' => 'dispatch_schema_not_installed',
+            'missing_tables' => array_values(array_diff($required, $exists))
+        ]);
+    }
+    $counts = $pdo->query(
+        "SELECT COUNT(*) FILTER (WHERE is_active = TRUE) AS active_units,
+                COUNT(*) FILTER (WHERE is_active = TRUE AND availability_status = 'available') AS available_units
+         FROM public.response_units"
+    )->fetch(PDO::FETCH_ASSOC);
+    mdrrmoDispatchJson(200, [
         'success' => true,
+        'dispatch_available' => true,
         'database' => 'connected',
-        'tables' => $tables,
-        'columns' => $columns,
-        'indexes' => $indexes,
-        'constraints' => $constraints,
-        'checked_at' => gmdate('c')
+        'active_units' => (int)$counts['active_units'],
+        'available_units' => (int)$counts['available_units'],
+        'assignment_persistence' => 'postgresql'
     ]);
 } catch (Throwable $e) {
-    error_log('MDRRMO dispatch capability probe failed: ' . get_class($e));
-    dispatchProbeResponse(500, ['success' => false, 'error' => 'schema_probe_failed']);
+    error_log('MDRRMO dispatch capability check failed: ' . get_class($e));
+    mdrrmoDispatchJson(503, ['success' => false, 'dispatch_available' => false, 'error' => 'dispatch_backend_unavailable']);
 }
