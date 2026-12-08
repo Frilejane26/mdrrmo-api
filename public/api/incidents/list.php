@@ -2,27 +2,19 @@
 declare(strict_types=1);
 
 /**
- * MDRRMO Response Emergency System
- * Command Center - Incident List API
- *
+ * MDRRMO Command Center - authenticated incident list.
  * GET /api/incidents/list.php
- * Optional filters: status, type, limit (1-500)
  */
-
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: https://mdrrmo-constituents-gjuy.hatchable.site');
+header('Access-Control-Allow-Origin: https://mdrrmo-command-l62i.hatchable.site');
 header('Vary: Origin');
 header('Access-Control-Allow-Methods: GET, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
-function mdrrmoIncidentListResponse(int $statusCode, array $payload): never
-{
+function mdrrmoIncidentListResponse(int $statusCode, array $payload): never {
     http_response_code($statusCode);
-    echo json_encode(
-        $payload,
-        JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
-    );
+    echo json_encode($payload, JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE);
     exit;
 }
 
@@ -30,86 +22,60 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     http_response_code(204);
     exit;
 }
-
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET, OPTIONS');
-    mdrrmoIncidentListResponse(405, [
-        'success' => false,
-        'message' => 'Method not allowed. Use GET to retrieve incidents.'
-    ]);
+    mdrrmoIncidentListResponse(405, ['success' => false, 'message' => 'Method not allowed.']);
+}
+
+// This token is shared only by the Render server and the Command Center
+// server-side proxy. Never place it in public JavaScript or query strings.
+$expectedToken = getenv('INCIDENT_READ_TOKEN');
+$authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
+$providedToken = preg_match('/^Bearer\s+(.+)$/i', $authorization, $matches) ? trim($matches[1]) : '';
+if (!is_string($expectedToken) || $expectedToken === '' || $providedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+    mdrrmoIncidentListResponse(401, ['success' => false, 'message' => 'Unauthorized.']);
 }
 
 try {
-    // Dockerfile copies src/ to /var/www/src. From
-    // /var/www/html/api/incidents, three parent levels reach /var/www.
     $databaseFile = dirname(__DIR__, 3) . '/src/db_connection.php';
-
     if (!is_file($databaseFile) || !is_readable($databaseFile)) {
         throw new RuntimeException('Database connection helper is unavailable.');
     }
-
     require_once $databaseFile;
-
     if (!function_exists('getDatabaseConnection')) {
         throw new RuntimeException('Database connection helper is invalid.');
     }
-
     $pdo = getDatabaseConnection();
     if (!$pdo instanceof PDO) {
         throw new RuntimeException('Database connection is unavailable.');
     }
 
-    $sql = '
-        SELECT
-            incident_id,
-            emergency_type,
-            description,
-            persons_affected,
-            latitude,
-            longitude,
-            gps_accuracy,
-            photo_path,
-            status,
-            reported_at,
-            updated_at
-        FROM public.emergency_incidents
-        WHERE 1 = 1
-    ';
+    $sql = 'SELECT incident_id, emergency_type, description, persons_affected,
+                   latitude, longitude, gps_accuracy, photo_path, status,
+                   reported_at, updated_at
+            FROM public.emergency_incidents WHERE 1 = 1';
     $params = [];
-
-    if (isset($_GET['status']) && trim((string) $_GET['status']) !== '') {
+    if (isset($_GET['status']) && trim((string)$_GET['status']) !== '') {
         $sql .= ' AND LOWER(status) = LOWER(:status)';
-        $params['status'] = trim((string) $_GET['status']);
+        $params['status'] = trim((string)$_GET['status']);
     }
-
-    if (isset($_GET['type']) && trim((string) $_GET['type']) !== '') {
+    if (isset($_GET['type']) && trim((string)$_GET['type']) !== '') {
         $sql .= ' AND LOWER(emergency_type) = LOWER(:type)';
-        $params['type'] = trim((string) $_GET['type']);
+        $params['type'] = trim((string)$_GET['type']);
     }
-
     $requestedLimit = filter_input(INPUT_GET, 'limit', FILTER_VALIDATE_INT);
-    if ($requestedLimit === false || $requestedLimit === null) {
-        $requestedLimit = 100;
-    }
+    if ($requestedLimit === false || $requestedLimit === null) $requestedLimit = 100;
     $limit = max(1, min(500, $requestedLimit));
-
     $sql .= ' ORDER BY reported_at DESC NULLS LAST, incident_id DESC LIMIT ' . $limit;
 
     $stmt = $pdo->prepare($sql);
     $stmt->execute($params);
     $incidents = $stmt->fetchAll(PDO::FETCH_ASSOC);
-
     foreach ($incidents as &$incident) {
-        if (isset($incident['incident_id'])) {
-            $incident['incident_id'] = (int) $incident['incident_id'];
-        }
-        if (isset($incident['persons_affected']) && is_numeric($incident['persons_affected'])) {
-            $incident['persons_affected'] = (int) $incident['persons_affected'];
-        }
-        foreach (['latitude', 'longitude', 'gps_accuracy'] as $field) {
-            if (isset($incident[$field]) && is_numeric($incident[$field])) {
-                $incident[$field] = (float) $incident[$field];
-            }
+        if (isset($incident['incident_id'])) $incident['incident_id'] = (int)$incident['incident_id'];
+        if (isset($incident['persons_affected']) && is_numeric($incident['persons_affected'])) $incident['persons_affected'] = (int)$incident['persons_affected'];
+        foreach (['latitude','longitude','gps_accuracy'] as $field) {
+            if (isset($incident[$field]) && is_numeric($incident[$field])) $incident[$field] = (float)$incident[$field];
         }
     }
     unset($incident);
@@ -121,10 +87,9 @@ try {
         'data' => $incidents
     ]);
 } catch (Throwable $e) {
-    // Keep database details and credentials out of the public response.
     error_log('MDRRMO incident list API error: ' . get_class($e) . ': ' . $e->getMessage());
     mdrrmoIncidentListResponse(500, [
         'success' => false,
-        'message' => 'Unable to retrieve incident reports. Check the Render server logs.'
+        'message' => 'Unable to retrieve incident reports. Check Render server logs.'
     ]);
 }
