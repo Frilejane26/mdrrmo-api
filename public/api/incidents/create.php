@@ -226,7 +226,8 @@ try {
        'success' => true,
        'message' => 'Emergency report submitted successfully.',
        'incident_id' => (int)$incident['incident_id'],
-       'reported_at' => $incident['reported_at']
+       'reported_at' => $incident['reported_at'],
+       'photo_attached' => $photoPath !== ''
    ]);
 
 } catch (Throwable $e) {
