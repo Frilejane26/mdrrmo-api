@@ -123,15 +123,6 @@ try {
         $pdo->rollBack();
         mdrrmoDispatchJson(404, ['success' => false, 'error' => 'responder_not_found']);
     }
-    if (!(bool)$responder['is_active'] || $responder['availability_status'] !== 'available') {
-        $pdo->rollBack();
-        mdrrmoDispatchJson(409, [
-            'success' => false,
-            'error' => 'responder_unavailable',
-            'availability_status' => $responder['availability_status']
-        ]);
-    }
-
     // Match the emergency category to the response unit's actual capability.
     // Unknown unit or incident categories fail closed instead of allowing an unsafe guess.
     $unitType = strtolower(trim((string)$responder['responder_type']));
@@ -152,6 +143,15 @@ try {
             'responder_type' => $responder['responder_type'],
             'supported_incident_types' => $supportedIncidentTypes,
             'message' => 'This response unit is not configured for this incident category. Select a qualified available unit.'
+        ]);
+    }
+
+    if (!(bool)$responder['is_active'] || $responder['availability_status'] !== 'available') {
+        $pdo->rollBack();
+        mdrrmoDispatchJson(409, [
+            'success' => false,
+            'error' => 'responder_unavailable',
+            'availability_status' => $responder['availability_status']
         ]);
     }
 
