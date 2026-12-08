@@ -1,0 +1,26 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          124.98120313,
+          10.3078625
+        ]
+      },
+      "properties": {
+        "name": "Tomas Oppus Fire Station",
+        "municipality": "Tomas Oppus",
+        "province": "Southern Leyte",
+        "amenity": "fire_station",
+        "source": "Waze public place listing",
+        "source_url": "https://www.waze.com/live-map/directions?from=place.ChIJ3UjoC3UXBzMRduHDc-iy9kI",
+        "plus_code": "7Q268X5J+4FW",
+        "location_method": "center of published plus-code cell",
+        "verification_status": "candidate; confirm location and operational status with BFP before dispatch"
+      }
+    }
+  ]
+}

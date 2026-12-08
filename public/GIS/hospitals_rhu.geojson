@@ -1,0 +1,29 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          124.97955,
+          10.30445
+        ]
+      },
+      "properties": {
+        "name": "Municipal Health Center",
+        "municipality": "Tomas Oppus",
+        "province": "Southern Leyte",
+        "amenity": "doctors",
+        "healthcare": "clinic",
+        "facility_type": "Municipal health center",
+        "osm_id": "node/5246566807",
+        "source": "OpenStreetMap contributors via Mapcarta",
+        "source_url": "https://mapcarta.com/N5246566807",
+        "license": "ODbL",
+        "verification_status": "mapped location; verify with Municipal Health Office",
+        "hospital": false
+      }
+    }
+  ]
+}
