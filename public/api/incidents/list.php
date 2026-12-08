@@ -6,7 +6,7 @@ declare(strict_types=1);
  * GET /api/incidents/list.php
  */
 header('Content-Type: application/json; charset=utf-8');
-header('Access-Control-Allow-Origin: https://mdrrmo-command-l62i.hatchable.site');
+header('Access-Control-Allow-Origin: https://mdrrmo-constituents-gjuy.hatchable.site');
 header('Vary: Origin');
 header('Access-Control-Allow-Methods: GET, OPTIONS');
 header('Access-Control-Allow-Headers: Content-Type, Authorization');
