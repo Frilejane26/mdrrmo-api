@@ -29,7 +29,7 @@ function mdrrmoNormalizeResponderType(string $value): string {
     $key = preg_replace('/[^a-z0-9]+/', '_', $key) ?? '';
     $key = trim($key, '_');
     if (in_array($key, ['ambulance','medical','medical_unit'], true)) return 'ambulance';
-    if (in_array($key, ['fire_truck','fire_engine','firetruck','fire_engine_unit'], true)) return 'fire_truck';
+    if (in_array($key, ['fire_truck','fire_engine','firetruck','fire_engine_unit','fire_truck_fire_engine','fire_engine_fire_truck'], true)) return 'fire_truck';
     if (in_array($key, ['rescue_team','rescue','search_and_rescue','sar_team'], true)) return 'rescue_team';
     return $key;
 }
