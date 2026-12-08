@@ -137,43 +137,16 @@ try {
    }
 
    /*
-    * Optional photo:
-    * Validate the uploaded file. This code does not store the photo.
-    * Photo storage needs a separate column or file-storage implementation.
+    * Photo storage is not configured on this Render service yet.
+    * Reject a supplied photo rather than silently discarding it while
+    * returning a successful incident insert.
     */
    if (isset($_FILES['photo']) &&
        $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
-
-       if ($_FILES['photo']['error'] !== UPLOAD_ERR_OK) {
-           respond(422, [
-               'success' => false,
-               'message' => 'The photo upload failed. Please try again.'
-           ]);
-       }
-
-       if ((int)$_FILES['photo']['size'] > 5 * 1024 * 1024) {
-           respond(422, [
-               'success' => false,
-               'message' => 'The photo must not exceed 5 MB.'
-           ]);
-       }
-
-       $finfo = new finfo(FILEINFO_MIME_TYPE);
-       $mime = $finfo->file($_FILES['photo']['tmp_name']);
-
-       $allowedMimes = [
-           'image/jpeg',
-           'image/png',
-           'image/webp',
-           'image/gif'
-       ];
-
-       if (!in_array($mime, $allowedMimes, true)) {
-           respond(422, [
-               'success' => false,
-               'message' => 'Upload a JPEG, PNG, WEBP, or GIF image.'
-           ]);
-       }
+       respond(501, [
+           'success' => false,
+           'message' => 'Photo upload is not configured yet. Submit the report without a photo or contact the MDRRMO office directly.'
+       ]);
    }
 
    $pdo = getDatabaseConnection();
