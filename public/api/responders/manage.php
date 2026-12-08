@@ -19,15 +19,36 @@ try {
         $name = trim((string)($input['unit_name'] ?? ''));
         $type = trim((string)($input['responder_type'] ?? ''));
         $vehicle = trim((string)($input['vehicle_identifier'] ?? ''));
+        $latRaw = $input['latitude'] ?? null;
+        $lngRaw = $input['longitude'] ?? null;
+        $accuracyRaw = $input['gps_accuracy'] ?? null;
+        $hasLocation = $latRaw !== null && $latRaw !== '' && $lngRaw !== null && $lngRaw !== '';
+        if (($latRaw !== null && $latRaw !== '' || $lngRaw !== null && $lngRaw !== '') &&
+            (!$hasLocation || !is_numeric($latRaw) || !is_numeric($lngRaw) ||
+             (float)$latRaw < -90 || (float)$latRaw > 90 || (float)$lngRaw < -180 || (float)$lngRaw > 180)) {
+            mdrrmoDispatchJson(422, ['success' => false, 'error' => 'invalid_responder_gps']);
+        }
+        if ($accuracyRaw !== null && $accuracyRaw !== '' && (!is_numeric($accuracyRaw) || (float)$accuracyRaw < 0)) {
+            mdrrmoDispatchJson(422, ['success' => false, 'error' => 'invalid_gps_accuracy']);
+        }
         if ($name === '' || strlen($name) > 160 || !in_array($type, $allowedTypes, true) || strlen($vehicle) > 80) {
             mdrrmoDispatchJson(422, ['success' => false, 'error' => 'invalid_responder_details']);
         }
         $stmt = $pdo->prepare(
-            "INSERT INTO public.response_units (unit_name, responder_type, vehicle_identifier)
-             VALUES (:name, :type, NULLIF(:vehicle, ''))
-             RETURNING responder_id, unit_name, responder_type, vehicle_identifier, availability_status, is_active, created_at"
+            "INSERT INTO public.response_units
+                (unit_name, responder_type, vehicle_identifier, latitude, longitude, gps_accuracy, last_location_at)
+             VALUES (:name, :type, NULLIF(:vehicle, ''), :latitude, :longitude, :accuracy,
+                     CASE WHEN :has_location THEN CURRENT_TIMESTAMP ELSE NULL END)
+             RETURNING responder_id, unit_name, responder_type, vehicle_identifier, latitude, longitude,
+                       gps_accuracy, availability_status, is_active, created_at"
         );
-        $stmt->execute([':name' => $name, ':type' => $type, ':vehicle' => $vehicle]);
+        $stmt->execute([
+            ':name' => $name, ':type' => $type, ':vehicle' => $vehicle,
+            ':latitude' => $hasLocation ? (float)$latRaw : null,
+            ':longitude' => $hasLocation ? (float)$lngRaw : null,
+            ':accuracy' => ($accuracyRaw !== null && $accuracyRaw !== '') ? (float)$accuracyRaw : null,
+            ':has_location' => $hasLocation
+        ]);
         $unit = $stmt->fetch(PDO::FETCH_ASSOC);
         error_log('MDRRMO responder registered ' . json_encode(['responder_id' => (int)$unit['responder_id'], 'operator_id' => $operator['id']]));
         mdrrmoDispatchJson(201, ['success' => true, 'unit' => $unit]);
@@ -38,7 +59,19 @@ try {
         $name = trim((string)($input['unit_name'] ?? ''));
         $type = trim((string)($input['responder_type'] ?? ''));
         $vehicle = trim((string)($input['vehicle_identifier'] ?? ''));
+        $latRaw = $input['latitude'] ?? null;
+        $lngRaw = $input['longitude'] ?? null;
+        $accuracyRaw = $input['gps_accuracy'] ?? null;
+        $hasLocation = $latRaw !== null && $latRaw !== '' && $lngRaw !== null && $lngRaw !== '';
         $active = filter_var($input['is_active'] ?? true, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+        if (($latRaw !== null && $latRaw !== '' || $lngRaw !== null && $lngRaw !== '') &&
+            (!$hasLocation || !is_numeric($latRaw) || !is_numeric($lngRaw) ||
+             (float)$latRaw < -90 || (float)$latRaw > 90 || (float)$lngRaw < -180 || (float)$lngRaw > 180)) {
+            mdrrmoDispatchJson(422, ['success' => false, 'error' => 'invalid_responder_gps']);
+        }
+        if ($accuracyRaw !== null && $accuracyRaw !== '' && (!is_numeric($accuracyRaw) || (float)$accuracyRaw < 0)) {
+            mdrrmoDispatchJson(422, ['success' => false, 'error' => 'invalid_gps_accuracy']);
+        }
         if ($id === false || $id === null || $id < 1 || $name === '' || strlen($name) > 160 ||
             !in_array($type, $allowedTypes, true) || strlen($vehicle) > 80 || $active === null) {
             mdrrmoDispatchJson(422, ['success' => false, 'error' => 'invalid_responder_details']);
@@ -59,12 +92,18 @@ try {
         $stmt = $pdo->prepare(
             "UPDATE public.response_units
              SET unit_name = :name, responder_type = :type, vehicle_identifier = NULLIF(:vehicle, ''),
+                 latitude = :latitude, longitude = :longitude, gps_accuracy = :accuracy,
+                 last_location_at = CASE WHEN :has_location THEN CURRENT_TIMESTAMP ELSE NULL END,
                  is_active = :active_flag, availability_status = CASE WHEN :inactive_flag = TRUE THEN 'out_of_service' ELSE availability_status END,
                  updated_at = CURRENT_TIMESTAMP
              WHERE responder_id = :id
              RETURNING responder_id, unit_name, responder_type, vehicle_identifier, availability_status, is_active, updated_at"
         );
-        $stmt->execute([':name' => $name, ':type' => $type, ':vehicle' => $vehicle, ':active_flag' => $active, ':inactive_flag' => !$active, ':id' => $id]);
+        $stmt->execute([':name' => $name, ':type' => $type, ':vehicle' => $vehicle, ':latitude' => $hasLocation ? (float)$latRaw : null,
+            ':longitude' => $hasLocation ? (float)$lngRaw : null,
+            ':accuracy' => ($accuracyRaw !== null && $accuracyRaw !== '') ? (float)$accuracyRaw : null,
+            ':has_location' => $hasLocation,
+            ':active_flag' => $active, ':inactive_flag' => !$active, ':id' => $id]);
         $unit = $stmt->fetch(PDO::FETCH_ASSOC);
         $pdo->commit();
         mdrrmoDispatchJson(200, ['success' => true, 'unit' => $unit]);
