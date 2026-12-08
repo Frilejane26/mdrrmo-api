@@ -30,8 +30,26 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 // This token is shared only by the Render server and the Command Center
 // server-side proxy. Never place it in public JavaScript or query strings.
 $expectedToken = trim((string)(getenv('INCIDENT_READ_TOKEN') ?: ''));
-$authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
-$providedToken = preg_match('/^Bearer\s+(.+)$/i', $authorization, $matches) ? trim($matches[1]) : '';
+
+// Apache/PHP configurations differ in how they expose Authorization.
+// Check the standard server variable, common Apache rewrite variable,
+// then the case-insensitive header map. Never log or return the secret.
+$authorization = trim((string)(
+    $_SERVER['HTTP_AUTHORIZATION']
+    ?? $_SERVER['REDIRECT_HTTP_AUTHORIZATION']
+    ?? ''
+));
+if ($authorization === '' && function_exists('getallheaders')) {
+    $headers = getallheaders();
+    if (is_array($headers)) {
+        foreach ($headers as $name => $value) {
+            if (strcasecmp((string)$name, 'Authorization') === 0) {
+                $authorization = trim((string)$value);
+                break;
+            }
+        }
+    }
+}
 
 if ($expectedToken === '') {
     error_log('MDRRMO incident list API: INCIDENT_READ_TOKEN is not configured.');
@@ -41,6 +59,21 @@ if ($expectedToken === '') {
         'message' => 'The Render service is missing INCIDENT_READ_TOKEN.'
     ]);
 }
+if ($authorization === '') {
+    mdrrmoIncidentListResponse(401, [
+        'success' => false,
+        'error' => 'missing_authorization_header',
+        'message' => 'A Bearer authorization header is required.'
+    ]);
+}
+if (!preg_match('/^Bearer\\s+(.+)$/i', $authorization, $matches)) {
+    mdrrmoIncidentListResponse(401, [
+        'success' => false,
+        'error' => 'malformed_authorization_header',
+        'message' => 'Use the Authorization: Bearer token format.'
+    ]);
+}
+$providedToken = trim($matches[1]);
 if ($providedToken === '' || !hash_equals($expectedToken, $providedToken)) {
     mdrrmoIncidentListResponse(401, [
         'success' => false,
