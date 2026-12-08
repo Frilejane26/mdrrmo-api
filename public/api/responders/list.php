@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../../src/dispatch_helpers.php';
+require_once __DIR__ . '/../../../src/responder_matching.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
     header('Allow: GET');
@@ -33,11 +34,52 @@ try {
         if ($row['assigned_incident_id'] !== null) $row['assigned_incident_id'] = (int)$row['assigned_incident_id'];
     }
     unset($row);
+
+    // Optional filters; do not turn upstream/database errors into empty success.
+    $incidentType = trim((string)($_GET['incident_type'] ?? ''));
+    $category = trim((string)($_GET['category'] ?? ''));
+    $availability = strtolower(trim((string)($_GET['availability_status'] ?? '')));
+    $activeFilter = strtolower(trim((string)($_GET['active'] ?? '')));
+    $registeredCount = count($rows);
+    $compatibleRows = $rows;
+    if ($incidentType !== '') {
+        $compatibleRows = array_values(array_filter($compatibleRows, static fn($r) =>
+            mdrrmoResponderMatchesIncident((string)$r['responder_type'], $incidentType)
+        ));
+    }
+    if ($category !== '') {
+        $normalizedCategory = mdrrmoNormalizeResponderType($category);
+        $compatibleRows = array_values(array_filter($compatibleRows, static fn($r) =>
+            mdrrmoNormalizeResponderType((string)$r['responder_type']) === $normalizedCategory
+        ));
+    }
+    if ($availability !== '') {
+        $compatibleRows = array_values(array_filter($compatibleRows, static fn($r) =>
+            strtolower((string)$r['availability_status']) === $availability
+        ));
+    }
+    if (in_array($activeFilter, ['true','false','1','0'], true)) {
+        $wantedActive = in_array($activeFilter, ['true','1'], true);
+        $compatibleRows = array_values(array_filter($compatibleRows, static fn($r) => $r['is_active'] === $wantedActive));
+    }
+    $rules = mdrrmoResponderMatchingRules();
+    $recommended = $incidentType !== '' ? ($rules[mdrrmoNormalizeIncidentType($incidentType)] ?? []) : [];
+    $availableCount = count(array_filter($compatibleRows, static fn($r) => $r['is_active'] && $r['availability_status'] === 'available'));
     mdrrmoDispatchJson(200, [
         'success' => true,
-        'count' => count($rows),
-        'units' => $rows,
-        'available_count' => count(array_filter($rows, static fn($r) => $r['is_active'] && $r['availability_status'] === 'available'))
+        'count' => count($compatibleRows),
+        'registered_count' => $registeredCount,
+        'units' => $compatibleRows,
+        'available_count' => $availableCount,
+        'matching_rules' => $rules,
+        'normalized_incident_type' => $incidentType !== '' ? mdrrmoNormalizeIncidentType($incidentType) : null,
+        'recommended_responder_categories' => $recommended,
+        'availability_summary' => [
+            'registered' => $registeredCount,
+            'compatible' => count($compatibleRows),
+            'available' => $availableCount,
+            'unavailable' => count(array_filter($compatibleRows, static fn($r) => !$r['is_active'] || $r['availability_status'] !== 'available'))
+        ]
     ]);
 } catch (Throwable $e) {
     error_log('MDRRMO responder list failed: ' . get_class($e));
