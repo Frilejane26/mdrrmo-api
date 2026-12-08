@@ -29,11 +29,24 @@ if ($_SERVER['REQUEST_METHOD'] !== 'GET') {
 
 // This token is shared only by the Render server and the Command Center
 // server-side proxy. Never place it in public JavaScript or query strings.
-$expectedToken = getenv('INCIDENT_READ_TOKEN');
+$expectedToken = trim((string)(getenv('INCIDENT_READ_TOKEN') ?: ''));
 $authorization = trim((string)($_SERVER['HTTP_AUTHORIZATION'] ?? ''));
 $providedToken = preg_match('/^Bearer\s+(.+)$/i', $authorization, $matches) ? trim($matches[1]) : '';
-if (!is_string($expectedToken) || $expectedToken === '' || $providedToken === '' || !hash_equals($expectedToken, $providedToken)) {
-    mdrrmoIncidentListResponse(401, ['success' => false, 'message' => 'Unauthorized.']);
+
+if ($expectedToken === '') {
+    error_log('MDRRMO incident list API: INCIDENT_READ_TOKEN is not configured.');
+    mdrrmoIncidentListResponse(503, [
+        'success' => false,
+        'error' => 'server_auth_not_configured',
+        'message' => 'The Render service is missing INCIDENT_READ_TOKEN.'
+    ]);
+}
+if ($providedToken === '' || !hash_equals($expectedToken, $providedToken)) {
+    mdrrmoIncidentListResponse(401, [
+        'success' => false,
+        'error' => 'invalid_bearer_token',
+        'message' => 'The supplied service token was rejected.'
+    ]);
 }
 
 try {
