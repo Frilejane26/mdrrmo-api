@@ -136,16 +136,21 @@ try {
        $accuracy = (float)$accuracyRaw;
    }
 
-   /*
-    * Photo storage is not configured on this Render service yet.
-    * Reject a supplied photo rather than silently discarding it while
-    * returning a successful incident insert.
-    */
-   if (isset($_FILES['photo']) &&
-       $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
-       respond(501, [
+   // Photo bytes are stored by the authenticated Hatchable upload handler.
+   // The API stores only the stable opaque file URL; it never stores binary data.
+   $photoPath = trim((string)($_POST['photo_path'] ?? ''));
+   if ($photoPath !== '' &&
+       (!filter_var($photoPath, FILTER_VALIDATE_URL) ||
+        !str_starts_with($photoPath, 'https://hatchable.com/s/'))) {
+       respond(422, [
            'success' => false,
-           'message' => 'Photo upload is not configured yet. Submit the report without a photo or contact the MDRRMO office directly.'
+           'message' => 'The uploaded photo reference is invalid.'
+       ]);
+   }
+   if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
+       respond(400, [
+           'success' => false,
+           'message' => 'Upload the photo through the secure reporting form.'
        ]);
    }
 
@@ -169,6 +174,7 @@ try {
            geom,
            description,
            persons_affected,
+           photo_path,
            status,
            reported_at,
            updated_at
@@ -184,6 +190,7 @@ try {
            ),
            :description,
            :persons_affected,
+           :photo_path,
            'reported',
            CURRENT_TIMESTAMP,
            CURRENT_TIMESTAMP
@@ -201,7 +208,8 @@ try {
        ':geom_longitude' => $longitude,
        ':geom_latitude' => $latitude,
        ':description' => $description,
-       ':persons_affected' => $personsAffected
+       ':persons_affected' => $personsAffected,
+       ':photo_path' => $photoPath !== '' ? $photoPath : null
    ]);
 
    $incident = $stmt->fetch(PDO::FETCH_ASSOC);
