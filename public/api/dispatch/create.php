@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . '/../../../src/dispatch_helpers.php';
+require_once __DIR__ . '/../../../src/responder_matching.php';
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     header('Allow: POST');
@@ -66,7 +67,7 @@ try {
         mdrrmoDispatchJson(404, ['success' => false, 'error' => 'incident_not_found']);
     }
     $incidentStatus = strtolower(trim((string)$incident['status']));
-    $incidentType = strtolower(trim((string)($incident['emergency_type'] ?? '')));
+    $incidentType = mdrrmoNormalizeIncidentType((string)($incident['emergency_type'] ?? ''));
     if ($incidentStatus !== 'acknowledged') {
         $pdo->rollBack();
         mdrrmoDispatchJson(422, [
@@ -123,25 +124,17 @@ try {
         $pdo->rollBack();
         mdrrmoDispatchJson(404, ['success' => false, 'error' => 'responder_not_found']);
     }
-    // Match the emergency category to the response unit's actual capability.
-    // Unknown unit or incident categories fail closed instead of allowing an unsafe guess.
-    $unitType = strtolower(trim((string)$responder['responder_type']));
-    $supportedIncidentTypes = [];
-    if (str_contains($unitType, 'ambulance') || str_contains($unitType, 'medical')) {
-        $supportedIncidentTypes = ['medical emergency', 'road accident', 'vehicular accident'];
-    } elseif (str_contains($unitType, 'fire')) {
-        $supportedIncidentTypes = ['fire'];
-    } elseif (str_contains($unitType, 'rescue')) {
-        $supportedIncidentTypes = ['flood', 'landslide', 'earthquake', 'storm/typhoon', 'typhoon', 'storm'];
-    }
-    if (!in_array($incidentType, $supportedIncidentTypes, true)) {
+    // Validate against the same central capability rules returned by the responder API.
+    if (!mdrrmoResponderMatchesIncident((string)$responder['responder_type'], (string)$incident['emergency_type'])) {
         $pdo->rollBack();
+        $rules = mdrrmoResponderMatchingRules();
         mdrrmoDispatchJson(422, [
             'success' => false,
             'error' => 'responder_not_qualified_for_incident',
             'incident_type' => $incident['emergency_type'],
+            'normalized_incident_type' => $incidentType,
             'responder_type' => $responder['responder_type'],
-            'supported_incident_types' => $supportedIncidentTypes,
+            'recommended_responder_categories' => $rules[$incidentType] ?? [],
             'message' => 'This response unit is not configured for this incident category. Select a qualified available unit.'
         ]);
     }
