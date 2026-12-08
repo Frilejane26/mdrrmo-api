@@ -5,8 +5,22 @@ require_once __DIR__ . '/../../../src/dispatch_helpers.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
 
+$migrationPath = dirname(__DIR__, 3) . '/database/migrations/001_responder_dispatch.sql';
+if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+    mdrrmoDispatchAuthorize('INCIDENT_READ_TOKEN');
+    if (!is_file($migrationPath) || !is_readable($migrationPath)) {
+        mdrrmoDispatchJson(503, ['success' => false, 'migration_file_available' => false, 'error' => 'migration_file_missing_from_deployment']);
+    }
+    $size = filesize($migrationPath);
+    mdrrmoDispatchJson(200, [
+        'success' => true,
+        'migration_file_available' => true,
+        'migration' => '001_responder_dispatch',
+        'migration_file_bytes' => (int)$size
+    ]);
+}
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    header('Allow: POST');
+    header('Allow: GET, POST');
     mdrrmoDispatchJson(405, ['success' => false, 'error' => 'method_not_allowed']);
 }
 mdrrmoDispatchAuthorize('INCIDENT_WRITE_TOKEN');
