@@ -40,7 +40,7 @@ if (!preg_match('/^Bearer\s+(.+)$/i', $authorization, $matches) ||
 }
 
 try {
-    require_once __DIR__ . '/../../src/db_connection.php';
+    require_once __DIR__ . '/../../../src/db_connection.php';
     $pdo = getDatabaseConnection();
 
     $tables = $pdo->query(
