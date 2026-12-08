@@ -15,9 +15,10 @@ COPY public/ /var/www/html/
 
 # Keep application/database code outside the public web directory
 COPY src/ /var/www/src/
+COPY database/ /var/www/database/
 
 # Set ownership for the application files
-RUN chown -R www-data:www-data /var/www/html /var/www/src
+RUN chown -R www-data:www-data /var/www/html /var/www/src /var/www/database
 
 # Configure Apache to listen on Render's assigned port
 # Defaults to 10000 if PORT is not set
