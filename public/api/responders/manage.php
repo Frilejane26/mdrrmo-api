@@ -47,7 +47,7 @@ try {
             ':latitude' => $hasLocation ? (float)$latRaw : null,
             ':longitude' => $hasLocation ? (float)$lngRaw : null,
             ':accuracy' => ($accuracyRaw !== null && $accuracyRaw !== '') ? (float)$accuracyRaw : null,
-            ':has_location' => $hasLocation
+            ':has_location' => $hasLocation ? 'true' : 'false'
         ]);
         $unit = $stmt->fetch(PDO::FETCH_ASSOC);
         error_log('MDRRMO responder registered ' . json_encode(['responder_id' => (int)$unit['responder_id'], 'operator_id' => $operator['id']]));
