@@ -38,6 +38,24 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
    ]);
 }
 
+// Validate photo reference before any database work. This also makes an
+// invalid-reference probe safe: it cannot create an incident record.
+$photoPath = trim((string)($_POST['photo_path'] ?? ''));
+if ($photoPath !== '' &&
+    (!filter_var($photoPath, FILTER_VALIDATE_URL) ||
+     !str_starts_with($photoPath, 'https://hatchable.com/s/'))) {
+    respond(422, [
+        'success' => false,
+        'message' => 'The uploaded photo reference is invalid.'
+    ]);
+}
+if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
+    respond(400, [
+        'success' => false,
+        'message' => 'Upload the photo through the secure reporting form.'
+    ]);
+}
+
 try {
    // db_connection.php is in the repository's src directory.
    require_once __DIR__ . '/../../../src/db_connection.php';
@@ -136,23 +154,7 @@ try {
        $accuracy = (float)$accuracyRaw;
    }
 
-   // Photo bytes are stored by the authenticated Hatchable upload handler.
-   // The API stores only the stable opaque file URL; it never stores binary data.
-   $photoPath = trim((string)($_POST['photo_path'] ?? ''));
-   if ($photoPath !== '' &&
-       (!filter_var($photoPath, FILTER_VALIDATE_URL) ||
-        !str_starts_with($photoPath, 'https://hatchable.com/s/'))) {
-       respond(422, [
-           'success' => false,
-           'message' => 'The uploaded photo reference is invalid.'
-       ]);
-   }
-   if (isset($_FILES['photo']) && $_FILES['photo']['error'] !== UPLOAD_ERR_NO_FILE) {
-       respond(400, [
-           'success' => false,
-           'message' => 'Upload the photo through the secure reporting form.'
-       ]);
-   }
+
 
    $pdo = getDatabaseConnection();
 
