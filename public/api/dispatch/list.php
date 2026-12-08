@@ -15,6 +15,8 @@ try {
                    d.en_route_at, d.arrived_at, d.completed_at, d.cancelled_at,
                    d.cancellation_reason, d.dispatch_notes,
                    r.unit_name, r.responder_type, r.vehicle_identifier, r.availability_status,
+                   r.latitude AS responder_latitude, r.longitude AS responder_longitude,
+                   r.gps_accuracy AS responder_gps_accuracy, r.last_location_at AS responder_location_at,
                    i.emergency_type, i.persons_affected, i.latitude, i.longitude, i.status AS incident_status
             FROM public.dispatch_assignments d
             JOIN public.response_units r ON r.responder_id = d.responder_id
@@ -35,7 +37,7 @@ try {
     $rows = $stmt->fetchAll(PDO::FETCH_ASSOC);
     foreach ($rows as &$row) {
         foreach (['dispatch_id','incident_id','responder_id','persons_affected'] as $field) $row[$field] = (int)$row[$field];
-        foreach (['latitude','longitude'] as $field) $row[$field] = $row[$field] === null ? null : (float)$row[$field];
+        foreach (['latitude','longitude','responder_latitude','responder_longitude','responder_gps_accuracy'] as $field) $row[$field] = $row[$field] === null ? null : (float)$row[$field];
     }
     unset($row);
     mdrrmoDispatchJson(200, ['success' => true, 'count' => count($rows), 'dispatches' => $rows]);
