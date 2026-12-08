@@ -76,6 +76,42 @@ try {
         ]);
     }
 
+    // Recheck the idempotency key after locking the incident. This closes the
+    // race where two retries both passed the first lookup before either committed.
+    $retryCheck = $pdo->prepare(
+        'SELECT d.dispatch_id, d.incident_id, d.responder_id, d.dispatch_status, d.assigned_at,
+                d.assigned_by_label, r.unit_name, r.responder_type, r.availability_status
+         FROM public.dispatch_assignments d
+         JOIN public.response_units r ON r.responder_id = d.responder_id
+         WHERE d.idempotency_key = :key'
+    );
+    $retryCheck->execute([':key' => $idempotencyKey]);
+    $retryPrior = $retryCheck->fetch(PDO::FETCH_ASSOC);
+    if ($retryPrior) {
+        if ((int)$retryPrior['incident_id'] !== $incidentId || (int)$retryPrior['responder_id'] !== $responderId) {
+            $pdo->rollBack();
+            mdrrmoDispatchJson(409, ['success' => false, 'error' => 'idempotency_key_conflict']);
+        }
+        $pdo->commit();
+        mdrrmoDispatchJson(200, [
+            'success' => true,
+            'already_saved' => true,
+            'message' => 'The existing dispatch assignment was verified.',
+            'dispatch' => [
+                'dispatch_id' => (int)$retryPrior['dispatch_id'],
+                'incident_id' => (int)$retryPrior['incident_id'],
+                'responder_id' => (int)$retryPrior['responder_id'],
+                'unit_name' => $retryPrior['unit_name'],
+                'responder_type' => $retryPrior['responder_type'],
+                'dispatch_status' => $retryPrior['dispatch_status'],
+                'assigned_at' => $retryPrior['assigned_at'],
+                'assigned_by' => $retryPrior['assigned_by_label']
+            ],
+            'incident' => ['incident_id' => $incidentId, 'status' => $incidentStatus],
+            'responder' => ['responder_id' => $responderId, 'availability_status' => $retryPrior['availability_status']]
+        ]);
+    }
+
     $responderStmt = $pdo->prepare(
         'SELECT responder_id, unit_name, responder_type, availability_status, is_active
          FROM public.response_units WHERE responder_id = :id FOR UPDATE'
